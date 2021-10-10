@@ -17,12 +17,13 @@ class ImageUploader
     }
 
     /**
-     * Return host of url simplified without www
+     * Return host of url
      * @param null|string $url
      * @param bool $scheme
+     * @param bool $www
      * @return null|string
      */
-    public static function getHostUrl($url = null, $scheme = false)
+    public static function getHostUrl($url = null, $scheme = false, $www = false)
     {
         $url = $url ?: WpAutoUpload::getOption('base_url');
 
@@ -32,12 +33,12 @@ class ImageUploader
             return null;
         }
 
-        $url = array_key_exists('port', $urlParts) ? $urlParts['host'] . ":" . $urlParts['port'] : $urlParts['host'];
-        $urlSimplified = preg_split('/^(www(2|3)?\.)/i', $url, -1, PREG_SPLIT_NO_EMPTY); // Delete www from URL
-        $urlSimplified = is_array($urlSimplified) && array_key_exists(0, $urlSimplified) ? $urlSimplified[0] : $url;
-        $url = $scheme && array_key_exists('scheme', $urlParts) ? $urlParts['scheme'] . '://' . $urlSimplified : $urlSimplified;
-
-        return $url;
+        $host = array_key_exists('port', $urlParts) ? $urlParts['host'] . ":" . $urlParts['port'] : $urlParts['host'];
+        if (!$www) {
+            $withoutWww = preg_split('/^(www(2|3)?\.)/i', $host, -1, PREG_SPLIT_NO_EMPTY); // Delete www from host
+            $host = is_array($withoutWww) && array_key_exists(0, $withoutWww) ? $withoutWww[0] : $host;
+        }
+        return $scheme && array_key_exists('scheme', $urlParts) ? $urlParts['scheme'] . '://' . $host : $host;
     }
 
     /**
@@ -176,8 +177,16 @@ class ImageUploader
      */
     public function downloadImage($url)
     {
+        $url = self::normalizeUrl($url);
         setlocale(LC_ALL, "en_US.UTF8");
-        $response = wp_remote_get($url);
+        $args = [
+            'user-agent' => ''
+        ];
+        $parsedUrl = parse_url($url);
+        if (isset($parsedUrl['host'])){
+            $args['headers']['host'] = $parsedUrl['host'];
+        }
+        $response = wp_remote_get($url, $args);
 
         if ($response instanceof WP_Error) {
             return $response;
@@ -218,23 +227,23 @@ class ImageUploader
             $c++;
         }
 
-        if (!$sameFileExists) {
-            file_put_contents($image['path'], $response['body']);
+        if ($sameFileExists) {
+            return $image;
         }
+
+        file_put_contents($image['path'], $response['body']);
 
         if (!is_file($image['path'])) {
             return new WP_Error('aui_image_save_failed', 'AUI: Image save to upload dir failed.');
         }
 
+        $this->attachImage($image);
+
         if ($this->isNeedToResize() && ($resized = $this->resizeImage($image))) {
-            if (!$sameFileExists) {
-                unlink($image['path']);
-            }
             $image['url'] = $resized['url'];
             $image['path'] = $resized['path'];
+            $this->attachImage($image);
         }
-
-        $this->attachImage($image);
 
         return $image;
     }
@@ -308,5 +317,17 @@ class ImageUploader
         );
 
         return array_key_exists($mime, $mimes) ? $mimes[$mime] : null;
+    }
+
+    /**
+     * @param $url
+     * @return string
+     */
+    public static function normalizeUrl($url)
+    {
+        if (preg_match('/^\/\/.*$/', $url)) {
+            return 'https:' . $url;
+        }
+        return $url;
     }
 }

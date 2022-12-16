@@ -129,10 +129,16 @@ class ImageUploader
         $patterns = array(
             '%filename%' => $this->getOriginalFilename(),
             '%image_alt%' => $this->alt,
-            '%date%' => date('Y-m-j'),
+            '%date%' => date('Y-m-j'), // deprecated
+            '%today_date%' => date('Y-m-j'),
             '%year%' => date('Y'),
             '%month%' => date('m'),
-            '%day%' => date('j'),
+            '%day%' => date('j'), // deprecated
+            '%today_day%' => date('j'),
+            '%post_date%' => date('Y-m-j', strtotime($this->post['post_date_gmt'])),
+            '%post_year%' => date('Y', strtotime($this->post['post_date_gmt'])),
+            '%post_month%' => date('m', strtotime($this->post['post_date_gmt'])),
+            '%post_day%' => date('j', strtotime($this->post['post_date_gmt'])),
             '%url%' => self::getHostUrl(get_bloginfo('url')),
             '%random%' => uniqid('img_', false),
             '%timestamp%' => time(),
@@ -311,6 +317,7 @@ class ImageUploader
             'image/gif'  => 'gif',
             'image/bmp'  => 'bmp',
             'image/tiff' => 'tif',
+            'image/webp' => 'webp',
         );
 
         return array_key_exists($mime, $mimes) ? $mimes[$mime] : null;
